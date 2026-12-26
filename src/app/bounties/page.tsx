@@ -108,6 +108,26 @@ function BountiesInner() {
         <div className="forge-glass rounded-2xl p-14 text-center font-semibold text-[#EAE4F8]">
           Loading escrowed bounties...
         </div>
+      ) : filtered.length === 0 ? (
+        <div className="forge-glass rounded-2xl p-12 text-center space-y-4">
+          <div className="font-display text-[20px] font-bold text-[#FFFBF5]">
+            No matching bounties found
+          </div>
+          <p className="text-[14px] text-[#D7CEEE]">
+            Try clearing your search term or switching the platform and status filters.
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setQuery("");
+              setPlatform("all");
+              setStatus("all");
+            }}
+            className="inline-flex items-center justify-center rounded-xl bg-[#FB923C] px-5 py-2.5 text-[13.5px] font-extrabold text-[#180C2B] hover:bg-[#FDBA74] transition"
+          >
+            Reset Filters
+          </button>
+        </div>
       ) : (
         <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
           {filtered.map((b) => (

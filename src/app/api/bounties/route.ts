@@ -21,7 +21,7 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
-    const body = (await req.json()) as {
+    let body: {
       title?: string;
       sponsorName?: string;
       sponsorAddress?: string;
@@ -34,11 +34,19 @@ export async function POST(req: NextRequest) {
       expiryDays?: number;
       summary?: string;
     };
+    try {
+      body = await req.json();
+    } catch {
+      return NextResponse.json(
+        { error: "Invalid JSON request body." },
+        { status: 400 }
+      );
+    }
 
     const title = (body.title || "").trim();
-    if (title.length < 6) {
+    if (title.length < 6 || title.length > 140) {
       return NextResponse.json(
-        { error: "Enter a clear bounty title of at least 6 characters." },
+        { error: "Enter a clear bounty title between 6 and 140 characters." },
         { status: 400 }
       );
     }
@@ -56,17 +64,22 @@ export async function POST(req: NextRequest) {
     const meta = PLATFORM_META[platform];
     const repoSlug = (body.repoSlug || "").trim();
     const artifactRef = (body.artifactRef || "").trim().toUpperCase();
-    if (repoSlug.length < 3 || artifactRef.length < 2) {
+    if (
+      repoSlug.length < 3 ||
+      repoSlug.length > 100 ||
+      artifactRef.length < 2 ||
+      artifactRef.length > 40
+    ) {
       return NextResponse.json(
         { error: "Provide both repository or program slug and PR or issue reference." },
         { status: 400 }
       );
     }
 
-    const rewardUsdc = Number(body.rewardUsdc);
-    if (!Number.isFinite(rewardUsdc) || rewardUsdc < 100) {
+    const rewardUsdc = Math.round(Number(body.rewardUsdc));
+    if (!Number.isFinite(rewardUsdc) || rewardUsdc < 100 || rewardUsdc > 1_000_000) {
       return NextResponse.json(
-        { error: "Escrowed reward must be at least 100 USDC." },
+        { error: "Escrowed reward must be between 100 and 1,000,000 USDC." },
         { status: 400 }
       );
     }

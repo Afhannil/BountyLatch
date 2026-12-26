@@ -1,5 +1,29 @@
-import { Interface, getAddress, keccak256, parseUnits, toUtf8Bytes } from "ethers";
+import {
+  Interface,
+  getAddress,
+  keccak256,
+  parseUnits,
+  solidityPackedKeccak256,
+  toUtf8Bytes,
+} from "ethers";
 import type { BountyPlatformId, PrimusAttestation } from "./types";
+
+export function computeClientArtifactNullifier(params: {
+  platform: BountyPlatformId;
+  repoSlug: string;
+  artifactRef: string;
+  bountyNumericId: number;
+}): string {
+  return solidityPackedKeccak256(
+    ["string", "string", "string", "uint256"],
+    [
+      params.platform.toLowerCase(),
+      params.repoSlug.trim().toLowerCase(),
+      params.artifactRef.trim().toUpperCase(),
+      BigInt(params.bountyNumericId),
+    ]
+  );
+}
 
 export const BASE_NETWORKS = {
   baseSepolia: {
@@ -114,7 +138,35 @@ contract BountyLatchVault {
     mapping(bytes32 => bool) public usedArtifactNullifiers;
     mapping(bytes32 => bool) public usedAttestations;
 
+    event BountyFunded(
+        uint256 indexed bountyId,
+        address indexed sponsor,
+        address indexed token,
+        uint256 rewardAmount,
+        bytes32 repoHash,
+        bytes32 artifactHash
+    );
+    event BountyClaimed(
+        uint256 indexed bountyId,
+        address indexed contributor,
+        bytes32 indexed artifactNullifier,
+        uint256 rewardAmount
+    );
+    event BountyRefunded(uint256 indexed bountyId, address indexed sponsor, uint256 rewardAmount);
+
+    error InvalidToken();
+    error ZeroAmount();
+    error InvalidExpiry();
+    error BountyNotOpen();
+    error BountyExpired();
+    error BountyStillActive();
+    error UnauthorizedCaller();
+    error StaleAttestation();
+    error ReplayDetected();
+    error TokenTransferFailed();
+
     constructor(address _primusVerifier) {
+        require(_primusVerifier != address(0), "Invalid Primus verifier");
         primusVerifier = IPrimusZKTLS(_primusVerifier);
     }
 
@@ -126,13 +178,18 @@ contract BountyLatchVault {
         bytes32 artifactHash,
         uint64 expiryTimestamp
     ) external returns (uint256 bountyId) {
-        require(rewardAmount > 0 && expiryTimestamp > block.timestamp, "Invalid params");
-        require(IERC20(token).transferFrom(msg.sender, address(this), rewardAmount), "Transfer failed");
+        if (token == address(0)) revert InvalidToken();
+        if (rewardAmount == 0) revert ZeroAmount();
+        if (expiryTimestamp <= block.timestamp) revert InvalidExpiry();
+        if (!IERC20(token).transferFrom(msg.sender, address(this), rewardAmount)) {
+            revert TokenTransferFailed();
+        }
         bountyId = nextBountyId++;
         totalLockedBounties += rewardAmount;
         bounties[bountyId] = EscrowedBounty(
             msg.sender, token, rewardAmount, platformHash, repoHash, artifactHash, expiryTimestamp, BountyState.OPEN
         );
+        emit BountyFunded(bountyId, msg.sender, token, rewardAmount, repoHash, artifactHash);
     }
 
     function claimMergedBounty(
@@ -141,12 +198,16 @@ contract BountyLatchVault {
         Attestation calldata attestation
     ) external {
         EscrowedBounty storage item = bounties[bountyId];
-        require(item.state == BountyState.OPEN && block.timestamp <= item.expiryTimestamp, "Not open");
-        require(attestation.recipient == msg.sender, "Recipient mismatch");
+        if (item.state != BountyState.OPEN) revert BountyNotOpen();
+        if (block.timestamp > item.expiryTimestamp) revert BountyExpired();
+        if (msg.sender == item.sponsor) revert UnauthorizedCaller();
+        if (attestation.recipient != msg.sender) revert UnauthorizedCaller();
         uint256 attSec = attestation.timestamp > 1e12 ? attestation.timestamp / 1000 : attestation.timestamp;
-        require(block.timestamp <= attSec + MAX_ATTESTATION_AGE, "Stale attestation");
+        if (attSec > block.timestamp + 2 minutes || block.timestamp > attSec + MAX_ATTESTATION_AGE) {
+            revert StaleAttestation();
+        }
         bytes32 attHash = keccak256(abi.encode(attestation));
-        require(!usedAttestations[attHash] && !usedArtifactNullifiers[artifactNullifier], "Replay blocked");
+        if (usedAttestations[attHash] || usedArtifactNullifiers[artifactNullifier]) revert ReplayDetected();
 
         primusVerifier.verifyAttestation(attestation);
 
@@ -154,15 +215,22 @@ contract BountyLatchVault {
         usedArtifactNullifiers[artifactNullifier] = true;
         item.state = BountyState.PAID;
         totalLockedBounties -= item.rewardAmount;
-        require(IERC20(item.settlementToken).transfer(msg.sender, item.rewardAmount), "Payout failed");
+        if (!IERC20(item.settlementToken).transfer(msg.sender, item.rewardAmount)) {
+            revert TokenTransferFailed();
+        }
+        emit BountyClaimed(bountyId, msg.sender, artifactNullifier, item.rewardAmount);
     }
 
     function refundExpiredBounty(uint256 bountyId) external {
         EscrowedBounty storage item = bounties[bountyId];
-        require(item.state == BountyState.OPEN && msg.sender == item.sponsor, "Unauthorized");
-        require(block.timestamp > item.expiryTimestamp, "Still active");
+        if (item.state != BountyState.OPEN) revert BountyNotOpen();
+        if (msg.sender != item.sponsor) revert UnauthorizedCaller();
+        if (block.timestamp <= item.expiryTimestamp) revert BountyStillActive();
         item.state = BountyState.REFUNDED;
         totalLockedBounties -= item.rewardAmount;
-        require(IERC20(item.settlementToken).transfer(item.sponsor, item.rewardAmount), "Refund failed");
+        if (!IERC20(item.settlementToken).transfer(item.sponsor, item.rewardAmount)) {
+            revert TokenTransferFailed();
+        }
+        emit BountyRefunded(bountyId, item.sponsor, item.rewardAmount);
     }
 }`;

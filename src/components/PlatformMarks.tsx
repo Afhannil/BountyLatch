@@ -15,7 +15,7 @@ export function PlatformLogo({
     linear: { src: "/images/platforms/linear.svg", alt: "Linear" },
     bugcrowd: { src: "/images/platforms/bugcrowd.svg", alt: "Bugcrowd" },
   };
-  const item = map[platform];
+  const item = map[platform] || map.github;
   return (
     <img
       src={item.src}

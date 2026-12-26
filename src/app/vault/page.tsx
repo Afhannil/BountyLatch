@@ -7,6 +7,7 @@ import { BaseLogo } from "@/components/PlatformMarks";
 import {
   BASE_NETWORKS,
   BOUNTY_VAULT_SOLIDITY,
+  computeClientArtifactNullifier,
   encodeClaimBountyCalldata,
   encodeFundBountyCalldata,
   encodeRefundBountyCalldata,
@@ -64,7 +65,12 @@ function VaultInner() {
       });
       const nf =
         active.receipt?.artifactNullifier ||
-        "0x8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d0e9f8a7b";
+        computeClientArtifactNullifier({
+          platform: active.platform,
+          repoSlug: active.repoSlug,
+          artifactRef: active.artifactRef,
+          bountyNumericId: active.numericId,
+        });
       return encodeClaimBountyCalldata({
         numericBountyId: active.numericId,
         artifactNullifier: nf,
@@ -187,7 +193,7 @@ function VaultInner() {
                   <span>{copiedKey === b.key ? "Copied" : "Hex"}</span>
                 </button>
               </div>
-              <div className={`max-h-32 overflow-y-auto break-all font-mono text-[10.5px] leading-relaxed ${b.tone}`}>
+              <div className={`vault-scroll max-h-32 overflow-y-auto pr-1 break-all font-mono text-[10.5px] leading-relaxed ${b.tone}`}>
                 {b.hex}
               </div>
             </div>
@@ -212,7 +218,7 @@ function VaultInner() {
             <span>{copiedKey === "sol" ? "Copied Solidity" : "Copy Contract"}</span>
           </button>
         </div>
-        <pre className="overflow-x-auto bg-[#150C28]/90 p-6 font-mono text-[12px] leading-relaxed text-[#EAE4F8]">
+        <pre className="vault-scroll overflow-x-auto bg-[#150C28]/90 p-6 font-mono text-[12px] leading-relaxed text-[#EAE4F8]">
           {BOUNTY_VAULT_SOLIDITY}
         </pre>
       </div>

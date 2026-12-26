@@ -14,8 +14,17 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const body = (await req.json()) as { signParams?: string };
-    const signParams = (body.signParams || "").trim();
+    let body: { signParams?: string };
+    try {
+      body = (await req.json()) as { signParams?: string };
+    } catch {
+      return NextResponse.json(
+        { error: "Invalid JSON request body." },
+        { status: 400 }
+      );
+    }
+
+    const signParams = typeof body?.signParams === "string" ? body.signParams.trim() : "";
     if (!signParams) {
       return NextResponse.json(
         { error: "Missing signParams payload." },

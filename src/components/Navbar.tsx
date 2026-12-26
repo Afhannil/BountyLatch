@@ -21,7 +21,13 @@ export function Navbar() {
   const pathname = usePathname();
   const { session, signOut } = useContributorSession();
   const [menuOpen, setMenuOpen] = useState(false);
-  const [primusLive, setPrimusLive] = useState(false);
+  const [primusLive, setPrimusLive] = useState<boolean>(() =>
+    Boolean((process.env.NEXT_PUBLIC_PRIMUS_APP_ID || "").trim())
+  );
+
+  useEffect(() => {
+    setMenuOpen(false);
+  }, [pathname]);
 
   useEffect(() => {
     fetch("/api/primus/status")

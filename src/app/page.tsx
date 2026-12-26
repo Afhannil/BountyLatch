@@ -70,6 +70,7 @@ const FAQ_ITEMS = [
 
 export default function HomePage() {
   const [bounties, setBounties] = useState<BountyRecord[]>([]);
+  const [loadingBounties, setLoadingBounties] = useState(true);
   const [metrics, setMetrics] = useState<BountyMetrics | null>(null);
   const [simPlatform, setSimPlatform] = useState<BountyPlatformId>("github");
   const [simSeverity, setSimSeverity] = useState<BountySeverityId>("HIGH");
@@ -85,7 +86,8 @@ export default function HomePage() {
         if (Array.isArray(d.bounties)) setBounties(d.bounties);
         if (d.metrics) setMetrics(d.metrics);
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => setLoadingBounties(false));
   }, []);
 
   useEffect(() => {
@@ -461,7 +463,29 @@ export default function HomePage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-[#C4B5E3]/15">
-              {visibleBounties.map((b) => (
+              {loadingBounties ? (
+                <tr>
+                  <td colSpan={6} className="px-5 py-10 text-center font-semibold text-[#EAE4F8]">
+                    Loading live escrowed bounties...
+                  </td>
+                </tr>
+              ) : visibleBounties.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="px-5 py-10 text-center space-y-3">
+                    <div className="font-semibold text-[#EAE4F8]">
+                      No bounties match the selected filter right now.
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setStatusFilter("ALL")}
+                      className="rounded-xl bg-[#FB923C] px-4 py-2 text-[13px] font-extrabold text-[#180C2B] hover:bg-[#FDBA74] transition"
+                    >
+                      Show All Bounties
+                    </button>
+                  </td>
+                </tr>
+              ) : (
+                visibleBounties.map((b) => (
                 <tr key={b.id} className="hover:bg-[#311D57]/55 transition">
                   <td className="px-5 py-4">
                     <div className="flex items-center gap-2">
@@ -522,7 +546,8 @@ export default function HomePage() {
                     </Link>
                   </td>
                 </tr>
-              ))}
+              ))
+              )}
             </tbody>
           </table>
         </div>

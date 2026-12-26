@@ -19,11 +19,19 @@ export async function POST(
 ) {
   try {
     const { id } = await context.params;
-    const body = (await req.json()) as {
+    let body: {
       attestation?: PrimusAttestation;
       contributorAddress?: string;
       allowSimulation?: boolean;
     };
+    try {
+      body = await req.json();
+    } catch {
+      return NextResponse.json(
+        { error: "Invalid JSON request body." },
+        { status: 400 }
+      );
+    }
 
     const store = loadStore();
     const bounty = store.bounties.find(
@@ -36,6 +44,12 @@ export async function POST(
       return NextResponse.json(
         { error: "This escrowed bounty has already been settled." },
         { status: 409 }
+      );
+    }
+    if (Math.floor(Date.now() / 1000) > bounty.expiryTimestamp) {
+      return NextResponse.json(
+        { error: "This escrowed bounty has expired and can only be refunded by the sponsor." },
+        { status: 422 }
       );
     }
 
@@ -76,10 +90,24 @@ export async function POST(
       );
     }
 
-    const tsMs = att.timestamp > 1e12 ? att.timestamp : att.timestamp * 1000;
-    if (Date.now() - tsMs > 15 * 60 * 1000) {
+    const rawTs = Number(att.timestamp);
+    if (!Number.isFinite(rawTs) || rawTs <= 0) {
+      return NextResponse.json(
+        { error: "Missing or invalid attestation timestamp." },
+        { status: 422 }
+      );
+    }
+    const tsMs = rawTs > 1e12 ? rawTs : rawTs * 1000;
+    const nowMs = Date.now();
+    if (nowMs - tsMs > 15 * 60 * 1000) {
       return NextResponse.json(
         { error: "Attestation expired. Proofs must be submitted within 15 minutes." },
+        { status: 422 }
+      );
+    }
+    if (tsMs > nowMs + 2 * 60 * 1000) {
+      return NextResponse.json(
+        { error: "Attestation timestamp cannot be in the future." },
         { status: 422 }
       );
     }
@@ -110,9 +138,12 @@ export async function POST(
     const verifiedState = String(parsedData.artifactState || parsedData.state || "")
       .trim()
       .toUpperCase();
-    const attestedRef = String(parsedData.artifactRef || bounty.artifactRef)
+    const attestedRef = String(parsedData.artifactRef || "")
       .trim()
       .toUpperCase();
+    const attestedRepo = String(parsedData.repoSlug || "")
+      .trim()
+      .toLowerCase();
     const authorHandle = String(parsedData.authorHandle || "contributor").trim();
 
     if (verifiedState !== bounty.requiredState) {
@@ -124,10 +155,19 @@ export async function POST(
       );
     }
 
-    if (attestedRef !== bounty.artifactRef.toUpperCase()) {
+    if (!attestedRef || attestedRef !== bounty.artifactRef.toUpperCase()) {
       return NextResponse.json(
         {
-          error: `Attested reference "${attestedRef}" does not match escrowed target "${bounty.artifactRef}".`,
+          error: `Attested reference "${attestedRef || "MISSING"}" does not match escrowed target "${bounty.artifactRef}".`,
+        },
+        { status: 422 }
+      );
+    }
+
+    if (attestedRepo && attestedRepo !== bounty.repoSlug.trim().toLowerCase()) {
+      return NextResponse.json(
+        {
+          error: `Attested repository "${attestedRepo}" does not match escrowed repository "${bounty.repoSlug}".`,
         },
         { status: 422 }
       );

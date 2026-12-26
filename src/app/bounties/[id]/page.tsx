@@ -76,6 +76,14 @@ export default function BountyClaimRoomPage({
   const handleLiveClaim = async () => {
     if (!bounty) return;
     setBanner(null);
+    const trimmedWallet = payoutWallet.trim();
+    if (!/^0x[a-fA-F0-9]{40}$/.test(trimmedWallet)) {
+      setBanner({
+        type: "err",
+        text: "Enter a valid 42 character EVM contributor payout address starting with 0x.",
+      });
+      return;
+    }
     if (!status?.configured || !status.appId) {
       setBanner({
         type: "err",
@@ -89,7 +97,7 @@ export default function BountyClaimRoomPage({
       const mod = await import("@primuslabs/zktls-js-sdk");
       const primus = new mod.PrimusZKTLS();
       await primus.init(status.appId);
-      const req = primus.generateRequestParams(bounty.templateId, payoutWallet);
+      const req = primus.generateRequestParams(bounty.templateId, trimmedWallet);
       req.setAttMode({ algorithmType: "proxytls", resultType: "plain" });
       req.setAttConditions([
         [{ field: "artifactState", op: "=", value: bounty.requiredState }],
@@ -115,7 +123,7 @@ export default function BountyClaimRoomPage({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           attestation,
-          contributorAddress: payoutWallet,
+          contributorAddress: trimmedWallet,
           allowSimulation: false,
         }),
       });
@@ -127,12 +135,22 @@ export default function BountyClaimRoomPage({
       setBounty(claimData.bounty);
       setBanner({
         type: "ok",
-        text: `Live Primus zkTLS proof verified! ${claimData.bounty.rewardUsdc.toLocaleString("en-US")} ${claimData.bounty.settlementToken} released directly to ${formatShortAddress(payoutWallet)}.`,
+        text: `Live Primus zkTLS proof verified! ${claimData.bounty.rewardUsdc.toLocaleString("en-US")} ${claimData.bounty.settlementToken} released directly to ${formatShortAddress(trimmedWallet)}.`,
       });
     } catch (err) {
+      const rawMsg =
+        err instanceof Error
+          ? err.message
+          : typeof err === "object" && err !== null && "message" in err
+            ? String((err as { message?: unknown }).message || "")
+            : "";
+      const friendly =
+        !rawMsg || /extension|install|timeout|not found/i.test(rawMsg)
+          ? "Primus Chrome Extension is required for live browser zkTLS proofs. Install the Primus Extension or click Simulate Merged PR Proof to test the full verification and payout pipeline."
+          : rawMsg;
       setBanner({
         type: "err",
-        text: err instanceof Error ? err.message : "Live verification failed.",
+        text: friendly,
       });
     } finally {
       setBusy(null);
@@ -142,10 +160,18 @@ export default function BountyClaimRoomPage({
   const handleSimClaim = async () => {
     if (!bounty) return;
     setBanner(null);
+    const trimmedWallet = payoutWallet.trim();
+    if (!/^0x[a-fA-F0-9]{40}$/.test(trimmedWallet)) {
+      setBanner({
+        type: "err",
+        text: "Enter a valid 42 character EVM contributor payout address starting with 0x.",
+      });
+      return;
+    }
     setBusy("sim");
     try {
       const att = buildSampleMergeAttestation({
-        contributorAddress: payoutWallet,
+        contributorAddress: trimmedWallet,
         bounty,
         verifiedState: simState,
         contributorHandle: handleInput,
@@ -156,7 +182,7 @@ export default function BountyClaimRoomPage({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           attestation: att,
-          contributorAddress: payoutWallet,
+          contributorAddress: trimmedWallet,
           allowSimulation: true,
         }),
       });
@@ -283,7 +309,7 @@ export default function BountyClaimRoomPage({
               >
                 <div className="flex items-center gap-2">
                   <span
-                    className={`inline-flex h-6 w-6 items-center justify-center rounded-full font-mono text-[11.5px] font-bold ${
+                    className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full font-mono text-[11.5px] font-bold ${
                       done ? "bg-[#FB923C] text-[#180C2B]" : "bg-[#311E59] text-[#C4B5E3]"
                     }`}
                   >
@@ -450,22 +476,46 @@ export default function BountyClaimRoomPage({
               </div>
 
               {bounty.receipt && (
-                <div className="rounded-2xl border border-[#C4B5E3]/25 bg-[#160D29]/90 p-4 font-mono text-[11.5px] text-[#EAE4F8] space-y-2 break-all">
-                  <div>
-                    <span className="text-[#C4B5E3]">contributorWallet: </span>
-                    <span className="text-[#FFFBF5]">{bounty.receipt.contributorAddress}</span>
+                <div className="space-y-3">
+                  <div className="rounded-2xl border border-[#C4B5E3]/25 bg-[#160D29]/90 p-4 font-mono text-[11.5px] text-[#EAE4F8] space-y-2 break-all">
+                    <div>
+                      <span className="text-[#C4B5E3]">contributorWallet: </span>
+                      <span className="text-[#FFFBF5]">{bounty.receipt.contributorAddress}</span>
+                    </div>
+                    <div>
+                      <span className="text-[#C4B5E3]">artifactNullifier: </span>
+                      <span className="text-[#FDBA74]">{bounty.receipt.artifactNullifier}</span>
+                    </div>
+                    <div>
+                      <span className="text-[#C4B5E3]">attestorAddress: </span>
+                      <span className="text-[#5EEAD4]">{bounty.receipt.attestorAddress}</span>
+                    </div>
+                    <div>
+                      <span className="text-[#C4B5E3]">verifiedCondition: </span>
+                      {bounty.receipt.conditionSummary}
+                    </div>
+                    <div>
+                      <span className="text-[#C4B5E3]">receiptHmac: </span>
+                      <span className="text-[#DDD6FE]">{bounty.receipt.receiptSignature}</span>
+                    </div>
                   </div>
-                  <div>
-                    <span className="text-[#C4B5E3]">artifactNullifier: </span>
-                    <span className="text-[#FDBA74]">{bounty.receipt.artifactNullifier}</span>
-                  </div>
-                  <div>
-                    <span className="text-[#C4B5E3]">attestorAddress: </span>
-                    <span className="text-[#5EEAD4]">{bounty.receipt.attestorAddress}</span>
-                  </div>
-                  <div>
-                    <span className="text-[#C4B5E3]">verifiedCondition: </span>
-                    {bounty.receipt.conditionSummary}
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => doCopy(bounty.receipt!.artifactNullifier, "nullifier")}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#C4B5E3]/35 bg-[#281648] px-3 py-1.5 text-[12px] font-bold text-[#FFFBF5] hover:border-[#FB923C] hover:text-[#FDBA74] transition"
+                    >
+                      {copiedKey === "nullifier" ? <Check className="h-3.5 w-3.5 text-[#5EEAD4]" /> : <Copy className="h-3.5 w-3.5" />}
+                      <span>{copiedKey === "nullifier" ? "Copied Nullifier" : "Copy Nullifier"}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => doCopy(JSON.stringify(bounty.receipt, null, 2), "receiptJson")}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#C4B5E3]/35 bg-[#281648] px-3 py-1.5 text-[12px] font-bold text-[#FFFBF5] hover:border-[#5EEAD4] hover:text-[#5EEAD4] transition"
+                    >
+                      {copiedKey === "receiptJson" ? <Check className="h-3.5 w-3.5 text-[#5EEAD4]" /> : <Copy className="h-3.5 w-3.5" />}
+                      <span>{copiedKey === "receiptJson" ? "Copied JSON" : "Copy Receipt JSON"}</span>
+                    </button>
                   </div>
                 </div>
               )}

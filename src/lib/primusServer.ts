@@ -95,6 +95,10 @@ function encodeResponseResolves(
 
 export function hashAttestationCanonical(att: PrimusAttestation): string {
   const recipient = normalizeAddressSafe(att.recipient);
+  const tsNum = Number(att.timestamp);
+  if (!Number.isFinite(tsNum) || tsNum <= 0) {
+    throw new Error("Invalid attestation timestamp.");
+  }
   const reqHash = encodeRequest(att.request);
   const respHash = keccak256(encodeResponseResolves(att.reponseResolve));
 
@@ -106,7 +110,7 @@ export function hashAttestationCanonical(att: PrimusAttestation): string {
       respHash,
       att.data || "",
       att.attConditions || "",
-      BigInt(att.timestamp),
+      BigInt(Math.trunc(tsNum)),
       att.additionParams || "",
     ]
   );
@@ -121,14 +125,23 @@ export function verifyPrimusAttestationSignature(att: PrimusAttestation): {
     if (!att.signatures?.length) {
       return { valid: false, recoveredAddress: null, reason: "Missing attestor signature." };
     }
+    const officialAttestor = normalizeAddressSafe(OFFICIAL_PRIMUS_ATTESTOR);
+    if (att.attestors?.[0]?.attestorAddr) {
+      const declared = normalizeAddressSafe(att.attestors[0].attestorAddr);
+      if (declared.toLowerCase() !== officialAttestor.toLowerCase()) {
+        return {
+          valid: false,
+          recoveredAddress: null,
+          reason: "Untrusted attestor address. Only the official Primus attestor is accepted.",
+        };
+      }
+    }
+
     const digest = hashAttestationCanonical(att);
     const sig = att.signatures[0];
     const recovered = verifyMessage(digest, sig);
-    const expected = normalizeAddressSafe(
-      att.attestors?.[0]?.attestorAddr || OFFICIAL_PRIMUS_ATTESTOR
-    );
 
-    if (recovered.toLowerCase() !== expected.toLowerCase()) {
+    if (recovered.toLowerCase() !== officialAttestor.toLowerCase()) {
       return {
         valid: false,
         recoveredAddress: recovered,

@@ -60,6 +60,7 @@ contract BountyLatchVault {
     );
     event BountyRefunded(uint256 indexed bountyId, address indexed sponsor, uint256 rewardAmount);
 
+    error InvalidToken();
     error ZeroAmount();
     error InvalidExpiry();
     error BountyNotOpen();
@@ -83,6 +84,7 @@ contract BountyLatchVault {
         bytes32 artifactHash,
         uint64 expiryTimestamp
     ) external returns (uint256 bountyId) {
+        if (token == address(0)) revert InvalidToken();
         if (rewardAmount == 0) revert ZeroAmount();
         if (expiryTimestamp <= block.timestamp) revert InvalidExpiry();
         if (!IERC20(token).transferFrom(msg.sender, address(this), rewardAmount)) {
@@ -114,12 +116,15 @@ contract BountyLatchVault {
         EscrowedBounty storage item = bounties[bountyId];
         if (item.state != BountyState.OPEN) revert BountyNotOpen();
         if (block.timestamp > item.expiryTimestamp) revert BountyExpired();
+        if (msg.sender == item.sponsor) revert UnauthorizedCaller();
         if (attestation.recipient != msg.sender) revert UnauthorizedCaller();
 
         uint256 attSec = attestation.timestamp > 1e12
             ? attestation.timestamp / 1000
             : attestation.timestamp;
-        if (block.timestamp > attSec + MAX_ATTESTATION_AGE) revert StaleAttestation();
+        if (attSec > block.timestamp + 2 minutes || block.timestamp > attSec + MAX_ATTESTATION_AGE) {
+            revert StaleAttestation();
+        }
 
         bytes32 attHash = keccak256(abi.encode(attestation));
         if (usedAttestations[attHash] || usedArtifactNullifiers[artifactNullifier]) {

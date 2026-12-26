@@ -3,8 +3,10 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
+  Check,
   CheckCircle2,
   Clock,
+  Copy,
   Download,
   FileJson,
   Search,
@@ -12,6 +14,7 @@ import {
   X,
 } from "lucide-react";
 import { PlatformLogo, TokenLogo } from "@/components/PlatformMarks";
+import { copyToClipboard } from "@/lib/clipboard";
 import type { BountyRecord } from "@/lib/types";
 
 interface PayoutPayload {
@@ -24,7 +27,24 @@ export default function PayoutLedgerPage() {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("ALL");
   const [inspected, setInspected] = useState<BountyRecord | null>(null);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    if (!inspected) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setInspected(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [inspected]);
+
+  const doCopy = async (text: string, key: string) => {
+    const ok = await copyToClipboard(text);
+    if (!ok) return;
+    setCopiedKey(key);
+    window.setTimeout(() => setCopiedKey(null), 1800);
+  };
 
   useEffect(() => {
     fetch("/api/payouts")
@@ -59,7 +79,7 @@ export default function PayoutLedgerPage() {
     a.href = url;
     a.download = "bountylatch-payout-ledger.json";
     a.click();
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   return (
@@ -170,6 +190,24 @@ export default function PayoutLedgerPage() {
                   Loading payout ledger...
                 </td>
               </tr>
+            ) : filtered.length === 0 ? (
+              <tr>
+                <td colSpan={5} className="px-5 py-12 text-center space-y-3">
+                  <div className="font-semibold text-[#EAE4F8]">
+                    No matching payout records found.
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setQuery("");
+                      setFilter("ALL");
+                    }}
+                    className="rounded-xl bg-[#FB923C] px-4 py-2 text-[13px] font-extrabold text-[#180C2B] hover:bg-[#FDBA74] transition"
+                  >
+                    Reset Filters
+                  </button>
+                </td>
+              </tr>
             ) : (
               filtered.map((b) => (
                 <tr key={b.id} className="hover:bg-[#311D57]/55 transition">
@@ -257,6 +295,7 @@ export default function PayoutLedgerPage() {
               </div>
               <button
                 type="button"
+                aria-label="Close receipt modal"
                 onClick={() => setInspected(null)}
                 className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[#C4B5E3]/35 bg-[#281648] text-[#FFFBF5] hover:border-[#FB923C]"
               >
@@ -281,6 +320,29 @@ export default function PayoutLedgerPage() {
                 <span className="text-[#C4B5E3]">conditionSummary: </span>
                 {inspected.receipt.conditionSummary}
               </div>
+              <div>
+                <span className="text-[#C4B5E3]">receiptHmac: </span>
+                <span className="text-[#DDD6FE]">{inspected.receipt.receiptSignature}</span>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => doCopy(inspected.receipt!.artifactNullifier, "modalNf")}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#C4B5E3]/35 bg-[#281648] px-3.5 py-2 text-[12.5px] font-bold text-[#FFFBF5] hover:border-[#FB923C] hover:text-[#FDBA74] transition"
+              >
+                {copiedKey === "modalNf" ? <Check className="h-3.5 w-3.5 text-[#5EEAD4]" /> : <Copy className="h-3.5 w-3.5" />}
+                <span>{copiedKey === "modalNf" ? "Copied Nullifier" : "Copy Nullifier"}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => doCopy(JSON.stringify(inspected.receipt, null, 2), "modalJson")}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#FB923C] px-3.5 py-2 text-[12.5px] font-extrabold text-[#180C2B] hover:bg-[#FDBA74] transition"
+              >
+                {copiedKey === "modalJson" ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                <span>{copiedKey === "modalJson" ? "Copied Receipt" : "Copy Full JSON"}</span>
+              </button>
             </div>
           </div>
         </div>
