@@ -1,0 +1,108 @@
+@import "tailwindcss";
+
+:root {
+  --plum-base: #1b1130;
+  --plum-mid: #261742;
+  --coral-accent: #fb923c;
+  --coral-bright: #fdba74;
+  --mint-signal: #5eead4;
+  --alabaster-ink: #fffbf5;
+  --pearl-ink: #eae4f8;
+  --mist-muted: #c4b5e3;
+}
+
+@theme inline {
+  --font-sans: var(--font-inter), "Segoe UI", system-ui, sans-serif;
+  --font-display: var(--font-inter), "Segoe UI", system-ui, sans-serif;
+  --font-mono: var(--font-ibm-mono), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+html {
+  scroll-behavior: smooth;
+  max-width: 100%;
+  overflow-x: hidden;
+  background-color: #1b1130;
+}
+
+body {
+  background-color: #1b1130;
+  color: var(--alabaster-ink);
+  font-family: var(--font-inter), "Segoe UI", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.forge-glass {
+  background: rgba(34, 21, 61, 0.78);
+  border: 1px solid rgba(251, 146, 60, 0.24);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+
+.forge-glass-deep {
+  background: rgba(24, 14, 46, 0.88);
+  border: 1px solid rgba(94, 234, 212, 0.30);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+.forge-input {
+  background: rgba(21, 12, 41, 0.88);
+  border: 1px solid rgba(196, 181, 227, 0.30);
+  color: #fffbf5;
+}
+
+.forge-input::placeholder {
+  color: #a998cf;
+}
+
+.forge-input:focus {
+  border-color: #fb923c;
+  background: rgba(21, 12, 41, 0.96);
+}
+
+select option {
+  background-color: #21133a;
+  color: #fffbf5;
+}
+
+@keyframes pulseSoft {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(1.45);
+  }
+}
+
+.anim-pulse-coral {
+  animation: pulseSoft 2.2s ease-in-out infinite;
+}
+
+@keyframes headlineShift {
+  0% {
+    opacity: 0;
+    transform: translateY(7px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.anim-headline-in {
+  animation: headlineShift 0.5s ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .anim-pulse-coral,
+  .anim-headline-in {
+    animation: none;
+  }
+}
